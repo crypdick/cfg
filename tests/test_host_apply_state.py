@@ -241,3 +241,74 @@ def test_host_apply_allow_dirty_passes_flag(tmp_path: Path, monkeypatch: pytest.
     assert result.exit_code == 0, (result.output, result.exception)
     assert called["allow_dirty"] is True
     assert "dirty; skipped sync" in result.output
+
+
+def _linked_worktree_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
+    """Primary checkout with a recorded overlay link, plus a linked worktree set as CFG_ROOT."""
+    import subprocess
+
+    from cfg.core.models import HostStateManifest, ManagedPathState
+    from cfg.core.state import write_host_state
+
+    primary, home = _setup_host(tmp_path, monkeypatch)
+    source = primary / "features/host/base/overlay/.demo"
+    _write(source, "demo\n")
+    for args in (
+        ["init", "-q"],
+        ["add", "-A"],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ):
+        subprocess.run(["git", *args], cwd=primary, check=True, capture_output=True)
+    worktree = tmp_path / "wt"
+    subprocess.run(["git", "worktree", "add", "-q", str(worktree)], cwd=primary, check=True)
+    (home / ".demo").parent.mkdir(parents=True)
+    (home / ".demo").symlink_to(source)
+    write_host_state(
+        HostStateManifest(
+            host="h1",
+            managed={
+                ".demo": ManagedPathState(
+                    kind="overlay", owner="host/feature/base", digest="a" * 64, source=str(source)
+                )
+            },
+        )
+    )
+    monkeypatch.setenv("CFG_ROOT", str(worktree))
+    return primary.resolve(), worktree.resolve(), home
+
+
+def test_host_dry_run_from_linked_worktree_previews_against_primary_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cfg.host.logic.apply as host_apply_logic
+    import main
+    from cfg.host.managed_home import PREVIEW_SOURCE_ROOT_ENV
+
+    primary, worktree, _home = _linked_worktree_root(tmp_path, monkeypatch)
+    called: dict[str, Any] = {}
+    monkeypatch.setattr(host_apply_logic, "run_pyinfra", lambda **kwargs: called.update(kwargs))
+    result = CliRunner().invoke(main.app, ["host", "apply", "h1", "--dry-run"])
+
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert "remove stale" not in result.output
+    assert f"previewing worktree {worktree} as if merged into {primary}" in result.output
+    assert called["extra_env"][PREVIEW_SOURCE_ROOT_ENV] == str(primary)
+
+
+def test_live_host_apply_refuses_linked_worktree_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cfg.host.logic.apply as host_apply_logic
+    import main
+    from cfg.core.errors import CfgError
+
+    _linked_worktree_root(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        host_apply_logic,
+        "run_pyinfra",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("pyinfra should not run")),
+    )
+    result = CliRunner().invoke(main.app, ["host", "apply", "h1", "-y"])
+
+    assert isinstance(result.exception, CfgError)
+    assert "linked Git worktree" in str(result.exception)

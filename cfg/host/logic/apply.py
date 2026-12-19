@@ -13,7 +13,7 @@ from cfg.core.system_checks import ensure_gnu_stat_for_pyinfra
 from cfg.host.apply_git_sync import sync_apply_root
 from cfg.host.apply_version import check_cfg_version
 from cfg.host.cli_common import builtin_workflow_path, host_ctx, require_registered_host
-from cfg.host.managed_home import resolve_host_home_plan
+from cfg.host.managed_home import PREVIEW_SOURCE_ROOT_ENV, rebase_home_plan, resolve_host_home_plan
 from cfg.host.plan import (
     apply_host_cleanup,
     build_host_apply_plan,
@@ -21,6 +21,7 @@ from cfg.host.plan import (
     format_host_cleanup,
 )
 from cfg.host.runner import run_pyinfra
+from cfg.host.worktree_root import primary_checkout
 
 
 def _refresh_interactive_sudo() -> None:
@@ -47,7 +48,14 @@ def apply(
 ) -> list[str]:
     """Business logic for `cfg host apply` (returns lines to print)."""
     version_result = check_cfg_version()
-    sync_result = sync_apply_root(require_cfg_root(), dry_run=dry_run, allow_dirty=allow_dirty)
+    root = require_cfg_root()
+    primary = primary_checkout(root)
+    if primary and not dry_run:
+        raise CfgError(
+            f"Personalization root {root} is a linked Git worktree; a live apply would point "
+            f"home at it. Merge it, then apply from {primary}. Use --dry-run to preview."
+        )
+    sync_result = sync_apply_root(root, dry_run=dry_run, allow_dirty=allow_dirty)
     # Pre-flight check: ensure GNU stat is configured for pyinfra
     # Print these immediately before any pyinfra output
     stat_messages = ensure_gnu_stat_for_pyinfra()
@@ -74,8 +82,12 @@ def apply(
         manifest_index=snapshot.manifest_index,
         host_vars=settings.vars,
     )
+    # Preview a linked worktree as if merged into the primary checkout, which is where
+    # recorded ownership and existing links point.
+    if primary:
+        outputs = rebase_home_plan(outputs, source_root=ctx.root, target_root=primary)
     plan = build_host_apply_plan(
-        cfg_root=ctx.root,
+        cfg_root=primary or ctx.root,
         home=Path.home(),
         host=settings.name,
         outputs=outputs,
@@ -92,7 +104,10 @@ def apply(
         limit=["@local"],
         deploy_file=deploy,
         current_host_for_local=host,
-        extra_env={"CFG_FORCE_LINKS": "1"} if force else None,
+        extra_env={
+            **({"CFG_FORCE_LINKS": "1"} if force else {}),
+            **({PREVIEW_SOURCE_ROOT_ENV: str(primary)} if primary else {}),
+        },
         dry_run=dry_run,
         auto_approve=yes,
         quiet=quiet,
@@ -101,6 +116,7 @@ def apply(
         return [
             version_result,
             f"personalization repo: {sync_result}",
+            *([f"previewing worktree {ctx.root} as if merged into {primary}"] if primary else []),
             *format_host_cleanup(plan),
             "home apply planned.",
         ]

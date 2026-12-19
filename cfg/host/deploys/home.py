@@ -28,7 +28,12 @@ from cfg.core.errors import CfgError
 from cfg.core.ids import parse_host_name
 from cfg.deploys.host_data import CFG_HOST_NAME, cfg_root_from_host_data, owner_ids_from_host_data
 from cfg.host.deploys.feature_deploys import deploy_features
-from cfg.host.managed_home import HomePlan, resolve_host_home_plan
+from cfg.host.managed_home import (
+    PREVIEW_SOURCE_ROOT_ENV,
+    HomePlan,
+    rebase_home_plan,
+    resolve_host_home_plan,
+)
 from cfg.owners.fs import OwnerFile
 
 
@@ -128,6 +133,10 @@ def deploy_apply_home() -> None:
         raise CfgError(f"Invalid host identity: {e}") from e
 
     plan: HomePlan = resolve_host_home_plan(cfg_root=cfg_root, host=host_name, enabled_owner_ids=owner_ids)
+    preview_root = os.environ.get(PREVIEW_SOURCE_ROOT_ENV)
+    if preview_root:
+        # Dry-run of a linked worktree: compare links against the primary checkout.
+        plan = rebase_home_plan(plan, source_root=cfg_root, target_root=Path(preview_root))
     # Apply home files BEFORE running feature deploys.
     #
     # Why first: some feature deploys invoke binaries that auto-create config

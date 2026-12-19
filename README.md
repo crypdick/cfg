@@ -82,6 +82,13 @@ can reprompt after a mistyped password; passwordless command policies need no pr
 Using `sudo -v` instead can require authentication even when commands are passwordless.
 Noninteractive applies keep existing askpass behavior.
 
+`cfg host apply --dry-run` lists the pyinfra operations (home links and feature `deploy.py`
+operations) with their proposed changes, without running them. A live apply refuses a
+personalization root that is a linked Git worktree, because it would point home at a
+disposable checkout. A dry run from a linked worktree still works: it previews the worktree
+as if merged into the primary checkout, so existing links and recorded ownership compare
+by path relative to the root.
+
 Repo apply records minimal ownership evidence in `.cfg/state.json`; host apply records
 the same evidence in `$XDG_CONFIG_HOME/cfg/state.json`. When configuration stops managing
 a mirror, generated file, or overlay, cfg removes the stale output only if it still
