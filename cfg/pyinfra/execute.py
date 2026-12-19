@@ -62,7 +62,8 @@ def run_pyinfra_cli(
     env.update(extra_env or {})
 
     cmd = [sys.executable, "-c", PYINFRA_BOOTSTRAP]
-    if auto_approve or not sys.stdin.isatty():
+    # pyinfra skips change detection (the operation list) under --yes, and a dry run never prompts.
+    if (auto_approve or not sys.stdin.isatty()) and not dry_run:
         # Non-interactive (eg CI): don't prompt for confirmation.
         cmd.append("--yes")
     if dry_run:

@@ -11,7 +11,7 @@ Precedence:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,9 @@ from cfg.host.fs import HOST_HOME_PROVIDER, host_specific_home_files
 from cfg.owners.fs import OwnerFile, owner_overlay_files
 from cfg.owners.providers import select_path_providers
 from cfg.render.generated import GeneratedTarget, resolve_generated_targets
+
+# NOTE: README.md, Use documents previewing a linked worktree with `cfg host apply --dry-run`.
+PREVIEW_SOURCE_ROOT_ENV = "CFG_PREVIEW_SOURCE_ROOT"
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,17 @@ def resolve_host_home_plan(
         details = "\n".join(f"- {rel}" for rel in overlap)
         raise CfgError(f"Host output conflict detected:\n{details}")
     return HomePlan(desired=desired, generated=generated)
+
+
+def rebase_home_plan(plan: HomePlan, *, source_root: Path, target_root: Path) -> HomePlan:
+    """Re-root overlay sources, to preview a linked worktree as if merged into `target_root`."""
+    return replace(
+        plan,
+        desired={
+            rel: replace(file, src=target_root / file.src.relative_to(source_root))
+            for rel, file in plan.desired.items()
+        },
+    )
 
 
 def managed_home_roots(cfg_root: Path) -> list[Path]:

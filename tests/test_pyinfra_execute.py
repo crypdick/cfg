@@ -139,3 +139,27 @@ def test_run_pyinfra_delegates_to_cli(monkeypatch: pytest.MonkeyPatch, tmp_path:
         "auto_approve": False,
         "quiet": True,
     }
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_run_pyinfra_cli_dry_run_never_adds_yes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tty: bool
+) -> None:
+    # --yes makes pyinfra skip change detection, which hides the operations a dry run exists to show.
+    class _P:
+        returncode = 0
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr(ex.sys.stdin, "isatty", lambda: tty)
+    monkeypatch.setattr(ex.subprocess, "run", lambda cmd, **_kw: calls.append(cmd) or _P())
+
+    ex.run_pyinfra_cli(
+        cwd=tmp_path,
+        inventory_path=tmp_path / "inventory.py",
+        operations=["deploy.py"],
+        dry_run=True,
+        auto_approve=True,
+    )
+
+    assert "--dry" in calls[-1]
+    assert "--yes" not in calls[-1]
