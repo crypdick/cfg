@@ -21,7 +21,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install locked dependencies
         run: uv sync --all-groups --locked
+      # Tests that drive real Git rebases need a committer identity.
+      - name: Set Git identity for tests
+        run: |
+          git config --global user.name 'cfg CI'
+          git config --global user.email 'cfg-ci@users.noreply.github.com'
       - name: Run all quality gates
+        env:
+          # cfg-repo-check reads the private personalization repository, absent in CI.
+          SKIP: cfg-repo-check
         run: uv run prek run --all-files --show-diff-on-failure
 
   release:
