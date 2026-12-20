@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Run quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked dependencies
+        run: uv sync --all-groups --locked
+      - name: Run all quality gates
+        run: uv run prek run --all-files --show-diff-on-failure
+
+  release:
+    name: Bump version on main
+    needs: quality
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - name: Prepare release version
+        id: version
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: uv run --no-project python scripts/prepare_release.py --source "$SOURCE_SHA"
+      # Host apply compares installed cfg with main's version, so every push gets a new one.
+      - name: Commit and tag release version
+        if: steps.version.outputs.state != 'stale'
+        env:
+          RELEASE_STATE: ${{ steps.version.outputs.state }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$RELEASE_STATE" == 'new' ]]; then
+            uv lock
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add pyproject.toml uv.lock
+            git commit --allow-empty -m "Release $RELEASE_VERSION" -m "Source-Commit: $SOURCE_SHA"
+            git push origin HEAD:main
+          fi
+          tag="v${RELEASE_VERSION}"
+          if ! git rev-parse --verify --quiet "refs/tags/${tag}" >/dev/null; then
+            git tag "$tag"
+            git push origin "$tag"
+          fi

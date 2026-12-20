@@ -71,6 +71,9 @@ Host apply compares the installed `cfg` version with `main`'s `pyproject.toml` o
 including during `--dry-run`. If versions differ or the check cannot run, apply stops
 before changing the host. Run `uv tool upgrade cfg`, then retry. If cfg was installed
 from a local checkout, update that checkout before upgrading.
+The Release workflow bumps the patch version and tags it after every push to `main`
+that passes the quality gates, so each change is distinguishable to this check. Do
+not bump the version by hand unless raising the minor or major number.
 Before live host apply, cfg requires a clean personalization Git checkout with a remote
 upstream. It fetches that upstream, fast-forwards when behind, tests a divergent rebase
 in a temporary worktree before rebasing locally, and pushes local commits. If the checkout
