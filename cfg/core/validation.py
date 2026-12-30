@@ -19,6 +19,7 @@ from cfg.core.owners import (
 )
 from cfg.core.scope import Scope
 from cfg.host.managed_home import resolve_host_home_plan
+from cfg.host.resources import resolve_resources
 from cfg.render.generated import render_template_write_to_string
 from cfg.repo.cli_common import resolved_repo_owner_ids
 from cfg.repo.plan import resolve_repo_outputs
@@ -102,6 +103,7 @@ def validate_configuration(cfg_root: Path) -> ValidationReport:
             host_settings=host_loaded.settings,
             manifest_index=manifest_index,
         )
+        resolve_resources(cfg_root, owner_ids, manifest_index)
         resolve_host_home_plan(
             cfg_root=cfg_root,
             host=host_loaded.settings.name,

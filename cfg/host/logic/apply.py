@@ -20,6 +20,7 @@ from cfg.host.plan import (
     capture_host_state,
     format_host_cleanup,
 )
+from cfg.host.resources import PLAN_ENV, plan_resources, resolve_resources
 from cfg.host.runner import run_pyinfra
 from cfg.host.worktree_root import primary_checkout
 
@@ -102,12 +103,16 @@ def apply(
     # recorded ownership and existing links point.
     if primary:
         outputs = rebase_home_plan(outputs, source_root=ctx.root, target_root=primary)
+    previous = read_host_state()
+    resources = plan_resources(
+        resolve_resources(ctx.root, owner_ids, snapshot.manifest_index), previous, host
+    )
     plan = build_host_apply_plan(
         cfg_root=primary or ctx.root,
         home=Path.home(),
         host=settings.name,
         outputs=outputs,
-        previous_state=read_host_state(),
+        previous_state=previous,
     )
 
     deploy = builtin_workflow_path("apply_home")
@@ -121,6 +126,7 @@ def apply(
         deploy_file=deploy,
         current_host_for_local=host,
         extra_env={
+            PLAN_ENV: resources.digest(),
             "CFG_REFRESH_TOOLS": "0" if local else "1",
             **({"CFG_FORCE_LINKS": "1"} if force else {}),
             **({PREVIEW_SOURCE_ROOT_ENV: str(primary)} if primary else {}),
@@ -129,6 +135,7 @@ def apply(
         auto_approve=yes,
         quiet=quiet,
     )
+    preflight.extend(resources.lines)
     if dry_run:
         return [
             *preflight,
@@ -136,7 +143,7 @@ def apply(
             *format_host_cleanup(plan),
             "home apply planned.",
         ]
-    state_path = capture_host_state(plan)
+    state_path = capture_host_state(plan, resources.verified_state())
     return [
         *preflight,
         *format_host_cleanup(plan),

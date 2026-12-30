@@ -4,6 +4,7 @@ from cfg.core.owners import resolve_host_owner_ids_for_host
 from cfg.host.cli_common import host_ctx, require_registered_host
 from cfg.host.fs import HOST_HOME_PROVIDER
 from cfg.host.managed_home import resolve_host_home_plan
+from cfg.host.resources import resolve_resources
 from cfg.render.managed_report import format_managed_sections
 
 
@@ -29,7 +30,7 @@ def managed(*, host: str | None) -> list[str]:
         host_vars=settings.vars,
     )
 
-    return format_managed_sections(
+    lines = format_managed_sections(
         linked={
             rel: file for rel, file in linked_resolved.desired.items() if file.owner != HOST_HOME_PROVIDER
         },
@@ -38,3 +39,14 @@ def managed(*, host: str | None) -> list[str]:
         },
         generated=linked_resolved.generated,
     )
+
+    resources = resolve_resources(ctx.root, owner_ids, snapshot.manifest_index)
+    if resources.apt or resources.cron or resources.units:
+        lines.append("Declared Linux resources:")
+        lines.extend(f"  apt: {name}" for name in sorted(set(resources.apt)))
+        lines.extend(f"  cron: {job.name} ({job.schedule})" for job in resources.cron)
+        lines.extend(
+            f"  systemd: {unit.name} ({'enabled' if unit.enabled else 'file only'})"
+            for unit, _ in resources.units.values()
+        )
+    return lines

@@ -17,6 +17,9 @@ from cfg.core.ids import (
 )
 from cfg.core.models import safe_relpath
 from cfg.core.scope import Scope
+from cfg.host.apt_resources import AptPackage
+from cfg.host.cron import CronJob
+from cfg.host.units import Unit
 
 FEATURE_MANIFEST_SCHEMA_VERSION = 1
 
@@ -30,6 +33,9 @@ class FeatureManifest(BaseModel):
     requires: list[FeatureName] = Field(default_factory=list)
     conflicts: list[FeatureName] = Field(default_factory=list)
     host_requires: list[FeatureName] = Field(default_factory=list)
+    apt: list[AptPackage] = Field(default_factory=list)
+    cron: list[CronJob] = Field(default_factory=list)
+    systemd: list[Unit] = Field(default_factory=list)
     generated: list[Path] = Field(default_factory=list)
     generated_when: dict[Path, str] = Field(default_factory=dict)
 
@@ -130,6 +136,9 @@ class OwnerManifest:
     owner: OwnerRef
     requires: tuple[OwnerId, ...] = ()
     conflicts: tuple[OwnerId, ...] = ()
+    apt: tuple[AptPackage, ...] = ()
+    cron: tuple[CronJob, ...] = ()
+    systemd: tuple[Unit, ...] = ()
     generated: tuple[Path, ...] = ()
     generated_when: tuple[tuple[Path, str], ...] = ()
 
