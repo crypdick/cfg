@@ -166,7 +166,7 @@ def apply_host_cleanup(plan: HostApplyPlan) -> int:
     return changed
 
 
-def capture_host_state(plan: HostApplyPlan) -> Path:
+def capture_host_state(plan: HostApplyPlan, resources: HostStateManifest | None = None) -> Path:
     """Inspect actual outputs and persist state after successful pyinfra completion."""
     managed: dict[str, ManagedPathState] = {}
     conflicts: list[str] = []
@@ -212,7 +212,10 @@ def capture_host_state(plan: HostApplyPlan) -> Path:
     if conflicts:
         details = "\n".join(f"- {conflict}" for conflict in conflicts)
         raise CfgError(f"Host apply completed but managed output verification failed:\n{details}")
-    return write_host_state(HostStateManifest(host=plan.host, managed=managed))
+    state = resources or HostStateManifest()
+    state.host = plan.host
+    state.managed = managed
+    return write_host_state(state)
 
 
 def format_host_cleanup(plan: HostApplyPlan) -> list[str]:

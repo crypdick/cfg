@@ -34,6 +34,12 @@ def _load_feature_manifest(path: Path, *, owner_id: OwnerId) -> OwnerManifest:
     owner = parse_owner_ref(owner_id)
     if not isinstance(owner, FeatureOwner):
         raise CfgError(f"Invalid feature owner id: {owner_id}")
+    if owner.scope is Scope.REPO and (feature.apt or feature.cron or feature.systemd):
+        raise CfgError(f"Only host features can declare Linux resources: {path}")
+    for unit in feature.systemd:
+        source = path.with_name(unit.name)
+        if source.is_symlink() or not source.is_file():
+            raise CfgError(f"Expected regular systemd unit source: {source}")
     if owner.scope is Scope.HOST and feature.host_requires:
         raise CfgError(f"Host feature cannot declare host_requires: {path}")
     if owner.scope is Scope.HOST and feature.generated and not path.with_name("deploy.py").is_file():
@@ -52,6 +58,9 @@ def _load_feature_manifest(path: Path, *, owner_id: OwnerId) -> OwnerManifest:
         owner=owner,
         requires=tuple(requires),
         conflicts=tuple(conflicts),
+        apt=tuple(feature.apt),
+        cron=tuple(feature.cron),
+        systemd=tuple(feature.systemd),
         generated=tuple(feature.generated),
         generated_when=tuple(feature.generated_when.items()),
     )

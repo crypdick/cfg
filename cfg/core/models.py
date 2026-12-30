@@ -28,6 +28,9 @@ from cfg.core.ids import (
     parse_owner_id,
     parse_repo_id,
 )
+from cfg.host.apt_resources import AptState
+from cfg.host.cron import CronState
+from cfg.host.units import UnitState
 
 
 def dedupe_preserve_order(items: list[str]) -> list[str]:
@@ -250,6 +253,9 @@ class HostStateManifest(BaseModel):
 
     schema_version: int = 1
     host: HostName | None = None
+    apt: list[AptState] = Field(default_factory=list)
+    cron: list[CronState] = Field(default_factory=list)
+    systemd: list[UnitState] = Field(default_factory=list)
     managed: dict[str, ManagedPathState] = Field(default_factory=dict)
 
     @field_validator("host")

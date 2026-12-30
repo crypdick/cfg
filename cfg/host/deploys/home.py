@@ -22,11 +22,15 @@ from pyinfra.api.deploy import deploy
 from pyinfra.context import host
 from pyinfra.facts.files import Link
 from pyinfra.facts.server import Home
-from pyinfra.operations import files, server
+from pyinfra.operations import files, python, server
 
 from cfg.core.errors import CfgError
 from cfg.core.ids import parse_host_name
+from cfg.core.owners import load_owner_manifest_index
+from cfg.core.state import read_host_state
 from cfg.deploys.host_data import CFG_HOST_NAME, cfg_root_from_host_data, owner_ids_from_host_data
+from cfg.host.apt_resources import apply_apt
+from cfg.host.cron import apply_cron
 from cfg.host.deploys.feature_deploys import deploy_features
 from cfg.host.managed_home import (
     PREVIEW_SOURCE_ROOT_ENV,
@@ -34,6 +38,8 @@ from cfg.host.managed_home import (
     rebase_home_plan,
     resolve_host_home_plan,
 )
+from cfg.host.resources import PLAN_ENV, plan_resources, resolve_resources
+from cfg.host.units import apply_units
 from cfg.owners.fs import OwnerFile
 
 
@@ -163,5 +169,21 @@ def deploy_apply_home() -> None:
                 mode=True,
             )
 
-    # Run feature-specific deploys after home files are in place.
+    if host.name != "@local" or PLAN_ENV not in os.environ:
+        deploy_features()
+        return
+
+    desired = resolve_resources(cfg_root, owner_ids, load_owner_manifest_index(cfg_root))
+    resources = plan_resources(desired, read_host_state(), host_name)
+    if resources.digest() != os.environ[PLAN_ENV]:
+        raise CfgError("Host resources changed after planning; retry apply")
+    # Schedule within pyinfra so --dry-run and the approval prompt cover all changes.
+    if resources.apt.missing:
+        python.call(
+            name="Install apt: " + ", ".join(resources.apt.missing), function=apply_apt, plan=resources.apt
+        )
     deploy_features()
+    if resources.units.changes:
+        python.call(name="; ".join(resources.units.lines), function=apply_units, plan=resources.units)
+    if resources.cron.lines:
+        python.call(name="; ".join(resources.cron.lines), function=apply_cron, plan=resources.cron)

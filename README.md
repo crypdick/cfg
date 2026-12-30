@@ -140,3 +140,52 @@ cleanup without forcing its bytes into an overlay.
 - [pyinfra conventions](docs/pyinfra-idioms.md)
 - [`stat` compatibility](docs/pyinfra-stat-hang-fix.md)
 - [Quality scorecard](docs/QUALITY.md)
+
+## Linux host resources
+
+Declare these in a host feature's `feature.toml`. Put unit files next to it,
+using the exact unit names. Example:
+
+```toml
+apt = ["jq", "ripgrep"]
+
+[[cron]]
+name = "report"
+schedule = "15 3 * * *"
+command = "{home}/bin/report"
+
+[[systemd]]
+name = "report-cleanup.service"
+
+[[systemd]]
+name = "report-cleanup.timer"
+enabled = true
+```
+
+`cfg host managed` lists declarations. Local Linux host apply plans the resolved
+feature set against the machine and the last successful host state. Preview
+with `cfg host apply --local --dry-run`. Other platforms skip these resources.
+The operations run inside pyinfra's approval boundary. A failed apply does not
+advance state; it does not roll back operations already completed.
+
+- Native apt packages are shared across features. Missing packages install
+  before feature deploys. Removing the last declaration reports packages
+  installed by cfg for review, never uninstalls them.
+- User cron requires `crontab`. Use five numeric or wildcard fields and a
+  single command line. `{home}` expands to the shell-quoted home directory.
+  Keep names stable across edits. Existing identical unmarked jobs are left
+  alone. New jobs carry a cfg comment; only unchanged owned jobs are removed.
+- System services and timers install under `/etc/systemd/system`. By default
+  cfg manages only the file. Set `enabled = true` for units that should be
+  enabled and running. Removing that flag stops and disables activation cfg
+  previously managed. Removing the declaration also removes the owned file.
+  A daemon reload does not restart an already running service.
+- Pre-existing matching unit files stay unowned. An unmanaged unit requested
+  as enabled must already be enabled and active. Different contents, mixed
+  ownership of a timer pair, overrides and changes to owned files can block
+  reconciliation. Inspect the dry run, unit sources and `systemctl cat` or
+  `crontab -l` before resolving the conflict. `--force` does not bypass it.
+
+Upgrade cfg before syncing manifests that use these fields. Older state without
+resource lists loads with empty lists. Older cfg binaries cannot read the new
+fields. Arbitrary side effects of Python deploys remain outside reconciliation.
