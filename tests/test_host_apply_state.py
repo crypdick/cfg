@@ -312,3 +312,68 @@ def test_live_host_apply_refuses_linked_worktree_root(
 
     assert isinstance(result.exception, CfgError)
     assert "linked Git worktree" in str(result.exception)
+
+
+@pytest.mark.parametrize("option", ["--local", "--dry-run"])
+def test_apply_without_remote_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str) -> None:
+    _setup_host(tmp_path, monkeypatch)
+    import cfg.host.logic.apply as deployment
+    import main
+
+    def unexpected(*_args: Any, **_kwargs: Any) -> str:
+        pytest.fail("remote preflight should not run")
+
+    monkeypatch.setattr(deployment, "check_cfg_version", unexpected)
+    monkeypatch.setattr(deployment, "sync_apply_root", unexpected)
+    called: dict[str, Any] = {}
+    monkeypatch.setattr(deployment, "run_pyinfra", lambda **kw: called.update(kw))
+    result = CliRunner().invoke(main.app, ["host", "apply", "h1", option])
+    assert result.exit_code == 0, result.exception
+    assert called["extra_env"]["CFG_REFRESH_TOOLS"] == ("0" if option == "--local" else "1")
+    assert called["dry_run"] == (option == "--dry-run")
+
+
+def test_sync_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _ = _setup_host(tmp_path, monkeypatch)
+    import cfg.host.logic.apply as deployment
+    import main
+
+    calls = []
+    monkeypatch.setattr(
+        deployment, "sync_apply_root", lambda path, dry_run: calls.append((path, dry_run)) or "ok"
+    )
+    monkeypatch.setattr(deployment, "run_pyinfra", lambda **kw: pytest.fail("unexpected deploy"))
+    result = CliRunner().invoke(main.app, ["host", "sync", "--dry-run"])
+    assert result.exit_code == 0, result.exception
+    assert calls == [(root, True)]
+
+
+def test_apply_then_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _setup_host(tmp_path, monkeypatch)
+    import cfg.host.logic.apply as deployment
+    import cfg.host.logic.upgrade as packages
+    import main
+
+    steps: list[str] = []
+
+    def record(**kwargs: Any) -> None:
+        assert kwargs["dry_run"]
+        assert kwargs["auto_approve"]
+        assert kwargs["quiet"]
+        steps.append(kwargs["deploy_file"].stem)
+
+    monkeypatch.setattr(deployment, "run_pyinfra", record)
+    monkeypatch.setattr(packages, "run_pyinfra", record)
+    result = CliRunner().invoke(main.app, ["host", "apply", "h1", "--dry-run", "--upgrade", "-y", "-q"])
+    assert result.exit_code == 0, result.exception
+    assert steps == ["apply_home", "upgrade_packages"]
+
+
+def test_sync_refuses_linked_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _linked_worktree_root(tmp_path, monkeypatch)
+    import main
+    from cfg.core.errors import CfgError
+
+    result = CliRunner().invoke(main.app, ["host", "sync"])
+    assert isinstance(result.exception, CfgError)
+    assert "primary personalization checkout" in str(result.exception)

@@ -4,7 +4,7 @@ from cfg.host.cli_common import builtin_workflow_path, host_ctx, require_registe
 from cfg.host.runner import run_pyinfra
 
 
-def upgrade(*, host: str | None, dry_run: bool, quiet: bool = False) -> list[str]:
+def upgrade(*, host: str | None, dry_run: bool, quiet: bool = False, yes: bool = False) -> list[str]:
     """Refresh package metadata and install available package updates."""
     ctx, host = host_ctx(host)
     require_registered_host(ctx, host)
@@ -16,5 +16,6 @@ def upgrade(*, host: str | None, dry_run: bool, quiet: bool = False) -> list[str
         current_host_for_local=host,
         dry_run=dry_run,
         quiet=quiet,
+        auto_approve=yes,
     )
     return ["packages planned." if dry_run else "packages upgraded."]

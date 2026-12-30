@@ -83,6 +83,4 @@ def sync_apply_root(root: Path, *, dry_run: bool, allow_dirty: bool = False) -> 
     try:
         return _sync(root, dry_run=dry_run, allow_dirty=allow_dirty)
     except CfgError as error:
-        raise CfgError(
-            f"Cannot sync personalization repo: {error}\nFix it, then rerun `cfg host apply`."
-        ) from error
+        raise CfgError(f"Cannot sync personalization repo: {error}\nFix it, then retry.") from error
