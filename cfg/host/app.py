@@ -32,6 +32,14 @@ def settings(host: str | None = typer.Argument(None)) -> None:
 
 
 @app.command()
+def sync(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Check upstream without fetching or writing."),
+) -> None:
+    """Sync the personalization checkout only (fetch, integrate and push)."""
+    echo_lines(logic.sync(dry_run=dry_run))
+
+
+@app.command()
 def apply(
     host: str | None = typer.Argument(None),
     dry_run: bool = typer.Option(False, "--dry-run", help="Plan mode: do not execute operations."),
@@ -39,11 +47,27 @@ def apply(
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress verbose pyinfra output."),
     force: bool = typer.Option(False, "--force", help="Overwrite existing non-link files with symlinks."),
     allow_dirty: bool = typer.Option(False, "--allow-dirty", help="Apply dirty checkout without syncing it."),
+    local: bool = typer.Option(
+        False, "--local", help="Skip version check, Git sync and routine tool refresh."
+    ),
+    upgrade_packages: bool = typer.Option(
+        False, "--upgrade", help="Also upgrade system packages after apply."
+    ),
 ) -> None:
-    """Apply host configuration to the current machine (home scope)."""
+    """Sync and apply host configuration, refreshing tools by default."""
     echo_lines(
-        logic.apply(host=host, dry_run=dry_run, yes=yes, quiet=quiet, force=force, allow_dirty=allow_dirty)
+        logic.apply(
+            host=host,
+            dry_run=dry_run,
+            yes=yes,
+            quiet=quiet,
+            force=force,
+            allow_dirty=allow_dirty,
+            local=local,
+        )
     )
+    if upgrade_packages:
+        echo_lines(logic.upgrade(host=host, dry_run=dry_run, quiet=quiet, yes=yes))
 
 
 @app.command()

@@ -8,7 +8,7 @@ breaking `import cfg.host.logic.<submodule>` (re-exporting names in
 
 from __future__ import annotations
 
-from cfg.host.logic.apply import apply
+from cfg.host.logic.apply import apply, sync
 from cfg.host.logic.current import current_host
 from cfg.host.logic.debug_inventory import debug_inventory
 from cfg.host.logic.features import (
@@ -43,6 +43,7 @@ __all__ = [
     "remove_path",
     "run_workflow",
     "settings",
+    "sync",
     "sync_repos",
     "upgrade",
 ]

@@ -55,6 +55,9 @@ cfg host settings
 cfg host managed
 cfg host apply --dry-run
 cfg host apply -y
+cfg host apply --local
+cfg host sync
+cfg host apply --upgrade
 cfg host upgrade --dry-run
 
 cfg repo settings
@@ -67,14 +70,25 @@ Host operations use pyinfra. Repo operations build and execute a deterministic l
 filesystem plan. Private `deploy.py` files are trusted Python extensions and run with
 the user's privileges. `cfg host apply` applies managed home files and feature deploys;
 `cfg host upgrade` separately refreshes package metadata and upgrades installed packages.
-Host apply compares the installed `cfg` version with `main`'s `pyproject.toml` on GitHub,
-including during `--dry-run`. If versions differ or the check cannot run, apply stops
-before changing the host. Run `uv tool upgrade cfg`, then retry. If cfg was installed
-from a local checkout, update that checkout before upgrading.
+Use `cfg host apply --upgrade` to run that same upgrade after successful apply.
+It shares `--dry-run`, `--quiet` and `--yes` across both steps. Plain apply does
+not perform a system-wide upgrade.
+
+Use `cfg host sync` to synchronize just the personalization checkout (not
+`sync-repos`, which operates on registered projects). Use `cfg host apply --local`
+to deploy the current checkout, including dirty files, without Git sync or the
+remote version check. This sets `CFG_REFRESH_TOOLS=0` for deploys instead of
+the default `1`. Deploys should still install missing requirements, but skip
+routine tool upgrades. This is not an offline sandbox: deploys can use the network.
+Both local and normal previews skip the remote version check and Git sync.
+
+Normal live apply compares the installed version with main on GitHub.
+If versions differ or the check cannot run, it stops before changing the host.
+Run `uv tool upgrade cfg`, then retry. For local installs, update the source checkout.
 The Release workflow bumps the patch version and tags it after every push to `main`
 that passes the quality gates, so each change is distinguishable to this check. Do
 not bump the version by hand unless raising the minor or major number.
-Before live host apply, cfg requires a clean personalization Git checkout with a remote
+For sync and normal live host apply, cfg requires a clean personalization Git checkout with a remote
 upstream. It fetches that upstream, fast-forwards when behind, tests a divergent rebase
 in a temporary worktree before rebasing locally, and pushes local commits. If the checkout
 is dirty or the rebase conflicts, apply stops with a fix hint. `--allow-dirty` applies

@@ -37,6 +37,14 @@ def _refresh_interactive_sudo() -> None:
         raise CfgError("sudo authentication failed; host apply made no changes")
 
 
+def sync(*, dry_run: bool) -> list[str]:
+    """Sync only the primary personalization checkout."""
+    root = require_cfg_root()
+    if primary_checkout(root):
+        raise CfgError("Run `cfg host sync` from the primary personalization checkout.")
+    return [f"personalization repo: {sync_apply_root(root, dry_run=dry_run)}"]
+
+
 def apply(
     *,
     host: str | None,
@@ -45,9 +53,9 @@ def apply(
     quiet: bool = False,
     force: bool = False,
     allow_dirty: bool = False,
+    local: bool = False,
 ) -> list[str]:
     """Business logic for `cfg host apply` (returns lines to print)."""
-    version_result = check_cfg_version()
     root = require_cfg_root()
     primary = primary_checkout(root)
     if primary and not dry_run:
@@ -55,7 +63,15 @@ def apply(
             f"Personalization root {root} is a linked Git worktree; a live apply would point "
             f"home at it. Merge it, then apply from {primary}. Use --dry-run to preview."
         )
-    sync_result = sync_apply_root(root, dry_run=dry_run, allow_dirty=allow_dirty)
+    # NOTE: README.md, Use. A preview always describes the checkout on disk.
+    if local:
+        preflight = ["local checkout: skipped version check, sync and routine tool refresh"]
+    elif dry_run:
+        preflight = ["dry-run: live apply would check cfg version and sync before deployment"]
+    else:
+        version_result = check_cfg_version()
+        sync_result = sync_apply_root(root, dry_run=False, allow_dirty=allow_dirty)
+        preflight = [version_result, f"personalization repo: {sync_result}"]
     # Pre-flight check: ensure GNU stat is configured for pyinfra
     # Print these immediately before any pyinfra output
     stat_messages = ensure_gnu_stat_for_pyinfra()
@@ -105,6 +121,7 @@ def apply(
         deploy_file=deploy,
         current_host_for_local=host,
         extra_env={
+            "CFG_REFRESH_TOOLS": "0" if local else "1",
             **({"CFG_FORCE_LINKS": "1"} if force else {}),
             **({PREVIEW_SOURCE_ROOT_ENV: str(primary)} if primary else {}),
         },
@@ -114,16 +131,14 @@ def apply(
     )
     if dry_run:
         return [
-            version_result,
-            f"personalization repo: {sync_result}",
+            *preflight,
             *([f"previewing worktree {ctx.root} as if merged into {primary}"] if primary else []),
             *format_host_cleanup(plan),
             "home apply planned.",
         ]
     state_path = capture_host_state(plan)
     return [
-        version_result,
-        f"personalization repo: {sync_result}",
+        *preflight,
         *format_host_cleanup(plan),
         f"state: {state_path}",
         "home applied.",
